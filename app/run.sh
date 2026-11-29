@@ -46,16 +46,17 @@ if [ "${1:-}" != --stage2 ]; then
     # may do it: run.sh is started BY EmulationStation and lives in the launcher
     # cgroup, so calling `appctl stop` here kills this script mid-launch.
     #
-    # appd is not always up, though. On this device it was not running at all, so
-    # every launch-application died with "appd: daemon is not running" and nothing
-    # ever spawned -- which looked exactly like Celeste crashing on startup. So the
-    # daemon is used when present and skipped when not, rather than assumed.
+    # appctl has to go through doas, like every Tools entry does. As player it can't
+    # signal root's daemon (kill -0 gets EPERM), so a plain `appctl status` always
+    # says "not running" even when appd is up, and we used to launch in place with
+    # EmulationStation still resident. The in-place path stays as a fallback for a
+    # system where appd really is down.
     #
     # The redirect belongs inside the command string: appd runs the app with stdout
     # pointed at a tmpfs log under /dev/shm, which does not survive a power cut.
-    if "$APPCTL" status 2>/dev/null | grep -q "appd: running"; then
+    if doas "$APPCTL" status 2>/dev/null | grep -q "appd: running"; then
         say "-- handing off to appd so EmulationStation can be closed" >> "$LOG"
-        exec "$APPCTL" launch-application "$PORT/run.sh --stage2 >>$PORT/log.txt 2>&1"
+        exec doas "$APPCTL" launch-application "$PORT/run.sh --stage2 >>$PORT/log.txt 2>&1"
     fi
 
     say "-- appd is not running; launching in place" >> "$LOG"

@@ -96,10 +96,12 @@ grep -iE "gl|shader|mono|fmod|error|exception" ports/celeste/log.txt | head -40
 | `libfmod` not found | FMOD's armhf `.so` files are not in `libs/` |
 | Runs but well under 60 fps | expected on two A7s; next step is cutting effects |
 
-One known soft spot: Mono's `libmono-native.so` wants `libgssapi_krb5.so.2`, which
-the OS does not ship. It is loaded only for Kerberos networking, which Celeste never
-touches, so it should stay harmless, but it is the kind of thing worth knowing
-before it appears in a log.
+Mono's `libmono-native.so` lists `libgssapi_krb5.so.2` as a hard dependency, and
+the OS ships no Kerberos at all. The first device run showed that this is not
+harmless: the library fails to load, and Celeste dies on its first `File.Exists`
+with `DllNotFoundException: .../libmono-native.so`. The port now carries Debian's
+armhf `libgssapi_krb5`, `libkrb5`, `libk5crypto`, `libkrb5support`, `libcom_err` and
+`libkeyutils` in `mono/lib`, and the build fails if any of them is missing.
 
 ## If RAM is the wall
 

@@ -115,6 +115,8 @@ stage_mono() {
           libmono-system-drawing4.0-cil libmono-system-numerics4.0-cil \
           libmono-system-data4.0-cil libmono-system-runtime-serialization4.0-cil \
           libmono-posix4.0-cil libmono-security4.0-cil \
+          libgssapi-krb5-2:armhf libkrb5-3:armhf libk5crypto3:armhf \
+          libkrb5support0:armhf libcom-err2:armhf libkeyutils1:armhf \
         || { echo "!! apt-get download failed for armhf mono"; exit 1; }
       for d in *.deb; do dpkg-deb -x "$d" "$MROOT"; done )
     # Flatten to the layout run.sh expects: mono/bin, mono/lib.
@@ -125,6 +127,14 @@ stage_mono() {
     # directory, so the copy above walks straight past the runtime itself.
     find "$MROOT/usr/lib" -maxdepth 1 -name '*.so*' -exec cp -a {} "$MROOT/lib/" \; 2>/dev/null || true
     cp -a "$MROOT/usr/lib/mono" "$MROOT/lib/" 2>/dev/null || true
+    # libmono-native.so has libgssapi_krb5.so.2 as a hard NEEDED, so without the
+    # Kerberos libs it fails to load at all and the first File.Exists in Celeste
+    # throws DllNotFoundException. The OS ships none of them. libcom_err and
+    # libkeyutils unpack to /lib/<triplet>, not /usr/lib, so flatten that too.
+    if [ -d "$MROOT/lib/arm-linux-gnueabihf" ]; then
+        cp -a "$MROOT/lib/arm-linux-gnueabihf/." "$MROOT/lib/"
+        rm -rf "$MROOT/lib/arm-linux-gnueabihf"
+    fi
     # etc/mono comes out of the debs where run.sh wants it (MONO_CFG_DIR) and only
     # usr/ gets flattened away, so the config tree needs nothing doing to it --
     # just checking, below, that it is actually there.
@@ -145,6 +155,11 @@ stage_mono() {
         || { echo "!! no mono binary unpacked"; exit 1; }
     ls "$MROOT"/lib/libmonosgen-2.0.so* >/dev/null 2>&1 \
         || { echo "!! libmonosgen-2.0.so missing -- mono-sgen will not link"; exit 1; }
+    for so in libmono-native.so libgssapi_krb5.so.2 libkrb5.so.3 libk5crypto.so.3 \
+              libkrb5support.so.0 libcom_err.so.2 libkeyutils.so.1; do
+        [ -e "$MROOT/lib/$so" ] \
+            || { echo "!! $so missing -- libmono-native.so will not load"; exit 1; }
+    done
     [ -f "$MROOT/lib/mono/4.5/mscorlib.dll" ] \
         || { echo "!! mscorlib.dll missing -- the runtime cannot start"; exit 1; }
     [ -f "$MROOT/etc/mono/config" ] \
