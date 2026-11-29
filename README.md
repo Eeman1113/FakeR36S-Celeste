@@ -98,6 +98,7 @@ grep -iE "gl|shader|mono|fmod|error|exception" ports/celeste/log.txt | head -40
 | `TypeLoadException`, missing assembly | BCL mismatch; try `CELESTE_BUNDLED_BCL=1` |
 | missing native entry point | the `FNA3D_REF` pin needs moving |
 | `libfmod` not found | FMOD's armhf `.so` files are not in `libs/` |
+| `DllNotFoundException: libfmodstudio.so.10` with the files present | FMOD 1.10's `libfmod.so.10` asks for an executable stack, which glibc 2.41+ refuses to dlopen; `run.sh` clears that header bit itself on launch |
 | Runs but well under 60 fps | expected on two A7s; next step is cutting effects |
 
 Mono's `libmono-native.so` lists `libgssapi_krb5.so.2` as a hard dependency, and

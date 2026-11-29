@@ -119,6 +119,32 @@ mkdir -p "$PORT/savedata/Celeste"
 
 cd "$GAME"
 
+# ---- FMOD's executable-stack flag ------------------------------------------
+# FMOD 1.10's armhf libfmod.so.10 marks its stack executable (GNU_STACK RWE), as old
+# assembler objects did by default. Since glibc 2.41, dlopen refuses such a library, and
+# Mono reports it as "DllNotFoundException: libfmodstudio.so.10" even though the file is
+# right there. FMOD never runs code on its stack, so clear the X bit in the header, once.
+# POSIX sh and busybox od/dd only: the device has no python.
+clear_execstack() {   # <32-bit little-endian ELF>
+    f=$1
+    [ "$(od -An -c -N4 "$f" 2>/dev/null | tr -d ' ')" = "177ELF" ] || return 0
+    phoff=$(od -An -tu4 -j 28 -N4 "$f" | tr -d ' ')
+    phnum=$(od -An -tu2 -j 44 -N2 "$f" | tr -d ' ')
+    i=0
+    while [ "$i" -lt "$phnum" ]; do
+        o=$((phoff + i * 32))
+        if [ "$(od -An -tu4 -j "$o" -N4 "$f" | tr -d ' ')" = 1685382481 ]; then   # PT_GNU_STACK
+            fl=$(od -An -tu1 -j $((o + 24)) -N1 "$f" | tr -d ' ')
+            if [ $((fl % 2)) = 1 ]; then
+                printf "\\$(printf %03o $((fl - 1)))" | dd of="$f" bs=1 seek=$((o + 24)) conv=notrunc 2>/dev/null \
+                    && say "-- cleared the executable-stack flag on ${f##*/}"
+            fi
+        fi
+        i=$((i + 1))
+    done
+}
+for so in "$PORT"/libs/libfmod*.so*; do [ -f "$so" ] && clear_execstack "$so"; done
+
 # ---- the game's bundled BCL must not shadow the runtime's ----------------
 # Celeste ships the mscorlib and System.* it was packaged with in 2021. Mono 6.8
 # refuses them outright:
