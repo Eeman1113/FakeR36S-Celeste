@@ -145,10 +145,20 @@ sync 2>/dev/null || true
 
 MONO_BIN=$(command -v mono-sgen || command -v mono)
 say "-- mono: $MONO_BIN"
+# Memory every 2 s while it runs, so a kill shows where the peak was (RAM used, available, swap used).
+( while sleep 2; do
+      free -m 2>/dev/null | awk '/^Mem:/ {u = $3; a = $7} /^Swap:/ {s = $3}
+          END {printf "-- mem used=%sM avail=%sM swap=%sM\n", u, a, s}'
+  done >> "$LOG" ) &
+MEMLOG=$!
+
 say "-- starting Celeste; if this is the last line, it died without a word"
 "$MONO_BIN" Celeste.exe "$@"
 RC=$?
+kill "$MEMLOG" 2>/dev/null
 say "-- Celeste exited rc=$RC"
+# 137 is SIGKILL, almost always the OOM killer: keep the kernel's account of it
+[ "$RC" = 137 ] && dmesg 2>/dev/null | grep -iE -A2 "out of memory|oom|killed process" | tail -n 12
 sync 2>/dev/null || true
 
 doas /usr/local/bin/cpuprofile normal 2>/dev/null || true

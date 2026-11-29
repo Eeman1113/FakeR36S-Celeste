@@ -67,6 +67,10 @@ hardware budget is the open question.
   and PortMaster treats 1 GB as the floor. Without ASTC we also lose the texture
   compression that makes it fit elsewhere. `run.sh` stops EmulationStation to claw
   back 100–200 MB. This is the likeliest failure.
+  Confirmed on the device: with EmulationStation closed (457 MB available) it gets through
+  `GFX LOAD` in 13.5 s and is then OOM-killed. FakeR36S-OS now raises zram to 512 MB and can add a
+  swap file on the card: create `HOME/.config/fakers36s/swapfile` containing `512` and reboot.
+  `log.txt` records memory every 2 s while the game runs.
 - **CPU.** Two Cortex-A7 at ~1.2 GHz, against PortMaster's RK3326 baseline of four
   Cortex-A35 at 1.5 GHz. Expect well under 60 fps, which matters for a precision
   platformer on a fixed timestep.
