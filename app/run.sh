@@ -100,14 +100,18 @@ export LIBGL_BATCH=10
 export LIBGL_NOBANNER=1
 export LIBGL_SILENTSTUB=1
 
-# Texture shrinking (our FNA3D patch, native/fna3d): every texture of 512x512 or more is
-# stored at half width and height, a quarter of the memory. Without it the main menu's
-# ~550 MB of atlases cannot fit; GPU memory on Lima is RAM that swap can't touch. The
-# keep list is the Gameplay atlas (FNV-1a 64 of its first 64 KB of pixels): pixel art
-# drawn 1:1, which has to stay sharp. Everything shrunk is 1080p art this screen shows
-# at a third of its size anyway.
+# Texture shrinking (our FNA3D patch, native/fna3d). Without it the main menu's ~550 MB of
+# atlases can't fit: GPU memory on Lima is RAM that swap can't touch. Every texture of
+# 512x512 or more is stored at a third of its width and height (a ninth of the memory).
+# That is 1080p art, and this 640x480 screen shows 1080p at exactly a third, so nothing
+# is lost on screen. Two exceptions, recognised by a hash of their first 64 KB of pixels:
+#   KEEP    the Gameplay atlas, pixel art drawn 1:1, stays full size and sharp
+#   GENTLE  the main menu mountain's 3D textures (terrain, buildings, sky, fog, moon), only
+#           halved, because the camera moves in close on them
 export FNA3D_SHRINK_MIN_PIXELS=262144
+export FNA3D_SHRINK_FACTOR=3
 export FNA3D_SHRINK_KEEP=c15088fd8d3dd588
+export FNA3D_SHRINK_GENTLE=0fc4a87555c2d006,f68ad3ca7e25c34f,9a648f1ce3903b76,4c7b379a3b92ffc1,dac2f1531af37153,d4768f981af719c6,4a7bdd495c15d967,ca2588248fedc80d,003ff25097a47132,f334c9a4d71dc9f9,1c3d12384be69d23,382a19acbd3344a5
 export FNA3D_SHRINK_LOG=1
 
 export XDG_DATA_HOME="$PORT/savedata"
