@@ -81,6 +81,11 @@ stage_fna3d() {
         git -C "$WORK/FNA3D" submodule sync --recursive
         git -C "$WORK/FNA3D" submodule update --init --recursive --depth 1
     fi
+    # Texture shrinking for 512 MB (native/fna3d/README.md). Reset first, so a cached
+    # checkout from an earlier run takes the patch cleanly.
+    git -C "$WORK/FNA3D" checkout -q -- src
+    git -C "$WORK/FNA3D" apply "$HERE/native/fna3d/0001-shrink-big-textures.patch" \
+        || { echo "!! FNA3D shrink patch does not apply"; exit 1; }
     [ -f "$WORK/FNA3D/MojoShader/mojoshader.c" ] \
         || { echo "!! MojoShader submodule missing"; exit 1; }
     cmake -S "$WORK/FNA3D" -B "$WORK/b-fna3d" -G Ninja \

@@ -100,6 +100,16 @@ export LIBGL_BATCH=10
 export LIBGL_NOBANNER=1
 export LIBGL_SILENTSTUB=1
 
+# Texture shrinking (our FNA3D patch, native/fna3d): every texture of 512x512 or more is
+# stored at half width and height, a quarter of the memory. Without it the main menu's
+# ~550 MB of atlases cannot fit; GPU memory on Lima is RAM that swap can't touch. The
+# keep list is the Gameplay atlas (FNV-1a 64 of its first 64 KB of pixels): pixel art
+# drawn 1:1, which has to stay sharp. Everything shrunk is 1080p art this screen shows
+# at a third of its size anyway.
+export FNA3D_SHRINK_MIN_PIXELS=262144
+export FNA3D_SHRINK_KEEP=c15088fd8d3dd588
+export FNA3D_SHRINK_LOG=1
+
 export XDG_DATA_HOME="$PORT/savedata"
 mkdir -p "$PORT/savedata/Celeste"
 

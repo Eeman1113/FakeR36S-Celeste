@@ -1,0 +1,236 @@
+diff --git a/src/FNA3D_Driver_OpenGL.c b/src/FNA3D_Driver_OpenGL.c
+index f77fea0..dc800a1 100644
+--- a/src/FNA3D_Driver_OpenGL.c
++++ b/src/FNA3D_Driver_OpenGL.c
+@@ -55,6 +55,8 @@ struct OpenGLTexture /* Cast from FNA3D_Texture* */
+ 	int32_t maxMipmapLevel;
+ 	float lodBias;
+ 	FNA3D_SurfaceFormat format;
++	uint8_t shrinkPending;	/* FakeR36S: storage waits for the first upload */
++	uint8_t shrink;		/* FakeR36S: stored at half width and height */
+ 	FNA3DNAMELESS union
+ 	{
+ 		struct
+@@ -3454,6 +3456,8 @@ static inline OpenGLTexture* OPENGL_INTERNAL_CreateTexture(
+ 	result->maxMipmapLevel = 0;
+ 	result->lodBias = 0.0f;
+ 	result->format = format;
++	result->shrinkPending = 0;
++	result->shrink = 0;
+ 	result->next = NULL;
+ 	result->external = 0;
+ 
+@@ -3519,6 +3523,92 @@ static inline int32_t OPENGL_INTERNAL_Texture_GetPixelStoreAlignment(
+ 	return SDL_min(8, Texture_GetFormatSize(format));
+ }
+ 
++/* FakeR36S: texture shrinking, for boards whose GPU shares 512 MB with everything else.
++ *
++ * Celeste keeps ~550 MB of RGBA atlases resident at its main menu, and on Lima those live in
++ * RAM that cannot be swapped. Most of it is art drawn for 1080p (UI, portraits, the mountain)
++ * that a 640x480 screen shows at a third of its size anyway. So a big texture is stored at
++ * half width and height and box-filtered on upload, while the game still sees its original
++ * size: sprites are addressed in normalized coordinates, so they land in the same place at
++ * the same size. A quarter of the memory, nothing to change in the game or its files.
++ *
++ *   FNA3D_SHRINK_MIN_PIXELS=n   shrink Color textures of at least n pixels (0/unset: off)
++ *   FNA3D_SHRINK_KEEP=h1,h2     never shrink these: FNV-1a 64 of the first 64 KB uploaded
++ *                               (pixel art that must stay sharp, e.g. Celeste's Gameplay)
++ *   FNA3D_SHRINK_LOG=1          one line per decision on stderr
++ *
++ * Whether to shrink is only known once the pixels arrive, so such textures get no storage
++ * at creation; the first upload allocates it. A first upload that is not the whole texture
++ * keeps full size, to stay correct for anything that streams its data.
++ */
++static int64_t shrinkMinPixels = -1;
++static uint64_t shrinkKeep[16];
++static int32_t shrinkKeepCount = 0;
++static uint8_t shrinkLog = 0;
++
++static void OPENGL_INTERNAL_ShrinkInit(void)
++{
++	const char *v;
++	char *end;
++	if (shrinkMinPixels >= 0)
++	{
++		return;
++	}
++	v = SDL_getenv("FNA3D_SHRINK_MIN_PIXELS");
++	shrinkMinPixels = v ? SDL_strtoll(v, NULL, 10) : 0;
++	v = SDL_getenv("FNA3D_SHRINK_KEEP");
++	while (v && *v && shrinkKeepCount < 16)
++	{
++		shrinkKeep[shrinkKeepCount] = SDL_strtoull(v, &end, 16);
++		if (end == v)
++		{
++			break;
++		}
++		shrinkKeepCount += 1;
++		v = (*end == ',') ? end + 1 : end;
++	}
++	shrinkLog = SDL_getenv("FNA3D_SHRINK_LOG") != NULL;
++}
++
++static uint64_t OPENGL_INTERNAL_ShrinkPrint(const uint8_t *p, int32_t n)
++{
++	uint64_t h = 0xcbf29ce484222325ULL;
++	int32_t i;
++	for (i = 0; i < n; i += 1)
++	{
++		h = (h ^ p[i]) * 0x100000001b3ULL;
++	}
++	return h;
++}
++
++/* 2x2 box filter of a w*h RGBA8 rectangle into ceil(w/2)*ceil(h/2) */
++static uint8_t* OPENGL_INTERNAL_ShrinkHalve(const uint8_t *src, int32_t w, int32_t h)
++{
++	int32_t nw = (w + 1) / 2, nh = (h + 1) / 2, x, y, c, x0, x1;
++	uint8_t *dst = (uint8_t*) SDL_malloc((size_t) nw * nh * 4);
++	if (dst == NULL)
++	{
++		return NULL;
++	}
++	for (y = 0; y < nh; y += 1)
++	{
++		const uint8_t *r0 = src + (size_t) (y * 2) * w * 4;
++		const uint8_t *r1 = src + (size_t) SDL_min(y * 2 + 1, h - 1) * w * 4;
++		for (x = 0; x < nw; x += 1)
++		{
++			x0 = x * 2 * 4;
++			x1 = SDL_min(x * 2 + 1, w - 1) * 4;
++			for (c = 0; c < 4; c += 1)
++			{
++				dst[((size_t) y * nw + x) * 4 + c] = (uint8_t) (
++					(r0[x0 + c] + r0[x1 + c] + r1[x0 + c] + r1[x1 + c] + 2) / 4
++				);
++			}
++		}
++	}
++	return dst;
++}
++
+ static FNA3D_Texture* OPENGL_CreateTexture2D(
+ 	FNA3D_Renderer *driverData,
+ 	FNA3D_SurfaceFormat format,
+@@ -3555,6 +3645,17 @@ static FNA3D_Texture* OPENGL_CreateTexture2D(
+ 	result->twod.width = width;
+ 	result->twod.height = height;
+ 
++	OPENGL_INTERNAL_ShrinkInit();
++	if (	shrinkMinPixels > 0 &&
++		!isRenderTarget &&
++		format == FNA3D_SURFACEFORMAT_COLOR &&
++		levelCount == 1 &&
++		(int64_t) width * height >= shrinkMinPixels	)
++	{
++		result->shrinkPending = 1;
++		return (FNA3D_Texture*) result;
++	}
++
+ 	glFormat = XNAToGL_TextureFormat[format];
+ 	glInternalFormat = XNAToGL_TextureInternalFormat[format];
+ 	if (glFormat == GL_COMPRESSED_TEXTURE_FORMATS)
+@@ -3816,6 +3917,70 @@ static void OPENGL_SetTextureData2D(
+ 
+ 	BindTexture(renderer, glTexture);
+ 
++	if (glTexture->shrinkPending)
++	{
++		uint64_t print = OPENGL_INTERNAL_ShrinkPrint(
++			(const uint8_t*) data,
++			SDL_min(dataLength, 65536)
++		);
++		int32_t k, sw, sh;
++		glTexture->shrink = (	x == 0 && y == 0 && level == 0 &&
++					w == glTexture->twod.width &&
++					h == glTexture->twod.height	);
++		for (k = 0; k < shrinkKeepCount; k += 1)
++		{
++			if (shrinkKeep[k] == print)
++			{
++				glTexture->shrink = 0;
++			}
++		}
++		glTexture->shrinkPending = 0;
++		sw = glTexture->shrink ? (glTexture->twod.width + 1) / 2 : glTexture->twod.width;
++		sh = glTexture->shrink ? (glTexture->twod.height + 1) / 2 : glTexture->twod.height;
++		renderer->glTexImage2D(
++			GL_TEXTURE_2D,
++			0,
++			XNAToGL_TextureInternalFormat[glTexture->format],
++			sw,
++			sh,
++			0,
++			XNAToGL_TextureFormat[glTexture->format],
++			XNAToGL_TextureDataType[glTexture->format],
++			NULL
++		);
++		if (shrinkLog)
++		{
++			SDL_Log(
++				"FNA3D shrink: %dx%d %016llx -> %dx%d",
++				glTexture->twod.width,
++				glTexture->twod.height,
++				(unsigned long long) print,
++				sw,
++				sh
++			);
++		}
++	}
++	if (glTexture->shrink && level == 0)
++	{
++		uint8_t *half = OPENGL_INTERNAL_ShrinkHalve((const uint8_t*) data, w, h);
++		if (half != NULL)
++		{
++			renderer->glTexSubImage2D(
++				GL_TEXTURE_2D,
++				0,
++				x / 2,
++				y / 2,
++				(w + 1) / 2,
++				(h + 1) / 2,
++				GL_RGBA,
++				GL_UNSIGNED_BYTE,
++				half
++			);
++			SDL_free(half);
++		}
++		return;
++	}
++
+ 	glFormat = XNAToGL_TextureFormat[glTexture->format];
+ 	if (glFormat == GL_COMPRESSED_TEXTURE_FORMATS)
+ 	{
+@@ -4106,6 +4271,31 @@ static void OPENGL_GetTextureData2D(
+ 	}
+ 
+ 	glTexture = (OpenGLTexture*) texture;
++	if (glTexture->shrink && level == 0)
++	{
++		/* FakeR36S: the game reads back the size it thinks the texture has (Celeste does
++		 * this to premultiply PNGs), so scale the half-size copy back up.
++		 */
++		int32_t sw = (glTexture->twod.width + 1) / 2, sh = (glTexture->twod.height + 1) / 2, col;
++		uint32_t *half = (uint32_t*) SDL_malloc((size_t) sw * sh * 4);
++		uint32_t *out = (uint32_t*) data;
++		if (half == NULL)
++		{
++			return;
++		}
++		BindTexture(renderer, glTexture);
++		renderer->glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, half);
++		for (row = 0; row < h; row += 1)
++		{
++			for (col = 0; col < w; col += 1)
++			{
++				out[(size_t) row * w + col] =
++					half[(size_t) ((y + row) / 2) * sw + (x + col) / 2];
++			}
++		}
++		SDL_free(half);
++		return;
++	}
+ 	textureWidth = glTexture->twod.width >> level;
+ 	textureHeight = glTexture->twod.height >> level;
+ 	BindTexture(renderer, glTexture);
