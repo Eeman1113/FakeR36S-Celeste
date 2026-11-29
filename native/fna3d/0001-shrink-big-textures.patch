@@ -1,5 +1,5 @@
 diff --git a/src/FNA3D_Driver_OpenGL.c b/src/FNA3D_Driver_OpenGL.c
-index f77fea0..dc800a1 100644
+index f77fea0..2a1197b 100644
 --- a/src/FNA3D_Driver_OpenGL.c
 +++ b/src/FNA3D_Driver_OpenGL.c
 @@ -55,6 +55,8 @@ struct OpenGLTexture /* Cast from FNA3D_Texture* */
@@ -11,7 +11,16 @@ index f77fea0..dc800a1 100644
  	FNA3DNAMELESS union
  	{
  		struct
-@@ -3454,6 +3456,8 @@ static inline OpenGLTexture* OPENGL_INTERNAL_CreateTexture(
+@@ -84,6 +86,8 @@ static OpenGLTexture NullTexture =
+ 	0,
+ 	0.0f,
+ 	FNA3D_SURFACEFORMAT_COLOR,
++	0,
++	0,
+ 	{
+ 		{ 0, 0 }
+ 	},
+@@ -3454,6 +3458,8 @@ static inline OpenGLTexture* OPENGL_INTERNAL_CreateTexture(
  	result->maxMipmapLevel = 0;
  	result->lodBias = 0.0f;
  	result->format = format;
@@ -20,7 +29,7 @@ index f77fea0..dc800a1 100644
  	result->next = NULL;
  	result->external = 0;
  
-@@ -3519,6 +3523,92 @@ static inline int32_t OPENGL_INTERNAL_Texture_GetPixelStoreAlignment(
+@@ -3519,6 +3525,92 @@ static inline int32_t OPENGL_INTERNAL_Texture_GetPixelStoreAlignment(
  	return SDL_min(8, Texture_GetFormatSize(format));
  }
  
@@ -113,7 +122,7 @@ index f77fea0..dc800a1 100644
  static FNA3D_Texture* OPENGL_CreateTexture2D(
  	FNA3D_Renderer *driverData,
  	FNA3D_SurfaceFormat format,
-@@ -3555,6 +3645,17 @@ static FNA3D_Texture* OPENGL_CreateTexture2D(
+@@ -3555,6 +3647,17 @@ static FNA3D_Texture* OPENGL_CreateTexture2D(
  	result->twod.width = width;
  	result->twod.height = height;
  
@@ -131,7 +140,7 @@ index f77fea0..dc800a1 100644
  	glFormat = XNAToGL_TextureFormat[format];
  	glInternalFormat = XNAToGL_TextureInternalFormat[format];
  	if (glFormat == GL_COMPRESSED_TEXTURE_FORMATS)
-@@ -3816,6 +3917,70 @@ static void OPENGL_SetTextureData2D(
+@@ -3816,6 +3919,70 @@ static void OPENGL_SetTextureData2D(
  
  	BindTexture(renderer, glTexture);
  
@@ -202,7 +211,7 @@ index f77fea0..dc800a1 100644
  	glFormat = XNAToGL_TextureFormat[glTexture->format];
  	if (glFormat == GL_COMPRESSED_TEXTURE_FORMATS)
  	{
-@@ -4106,6 +4271,31 @@ static void OPENGL_GetTextureData2D(
+@@ -4106,6 +4273,31 @@ static void OPENGL_GetTextureData2D(
  	}
  
  	glTexture = (OpenGLTexture*) texture;
