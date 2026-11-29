@@ -1,13 +1,10 @@
 # FakeR36S-Celeste
 
-> ✅ **DONE: builds green, v0.0.1 released, ready to install.**
->
-> The whole armhf native stack compiles and packages, every shipped binary is
-> verified 32-bit ARM, and Mono's runtime, corlib and config tree are asserted
-> present. **Not yet run on the hardware**: that part needs you and the device.
-> Add the game and FMOD per `gamedata/README-FIRST.txt`, launch, and if it fails,
-> `log.txt` plus the two commands under *Diagnosing a failure* tell us which wall
-> we hit.
+> ✅ **PLAYABLE on the device, with sound.** Confirmed 2026-11-29 on the GA36-MB (Allwinner
+> A23, 2x Cortex-A7, 512 MB, Mali-400). Three walls fell on the way: Mono's hard dependency on
+> Kerberos, ~550 MB of textures that GPU memory (unswappable RAM on Lima) couldn't hold, solved
+> by shrinking 1080p art to the 640x480 screen's own size inside FNA3D, and FMOD's
+> executable-stack flag that glibc 2.41+ refuses to dlopen.
 
 Celeste on the fake R36S (GA36-MB, Allwinner A23), packaged as a port for
 [FakeR36S-OS](https://github.com/Eeman1113/FakeR36S-OS).
@@ -60,8 +57,8 @@ put the game and FMOD's armhf libs in place as `gamedata/README-FIRST.txt` descr
 
 ## Known risks
 
-Honest status: **this is not yet confirmed playable.** The build is sound; the
-hardware budget is the open question.
+Status: **playable.** These were the risks going in; the RAM one was real and is solved
+by texture shrinking (native/fna3d).
 
 - **RAM.** 512 MB plus 256 MB of zstd zram. Celeste's working set is ~700 MB–1 GB,
   and PortMaster treats 1 GB as the floor. Without ASTC we also lose the texture
